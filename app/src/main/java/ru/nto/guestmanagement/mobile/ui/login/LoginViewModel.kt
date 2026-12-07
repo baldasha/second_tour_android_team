@@ -19,7 +19,7 @@ class LoginViewModel(
 ) : ViewModel() {
     private val api = RequestsApi(container.httpClient)
 
-    private val _state = MutableStateFlow(LoginUiState())
+    private val _state = MutableStateFlow(LoginState())
     val state = _state.asStateFlow()
 
     init {
@@ -28,7 +28,6 @@ class LoginViewModel(
                 if (sessionExpired) {
                     container.session.clear()
                 }
-
                 val savedCode = if (sessionExpired) null else container.session.current()
                 _state.update {
                     it.copy(
@@ -51,17 +50,15 @@ class LoginViewModel(
 
     fun onEvent(event : LoginEvent){
         when(event){
-            is LoginEvent.OnCodeChanged -> onCodeChanged(event.code)
+            is LoginEvent.OnCodeChanged -> {
+                _state.update {
+                    it.copy(
+                        code = event.code,
+                        error = null
+                    )
+                }
+            }
             LoginEvent.Submit -> submit()
-        }
-    }
-
-    private fun onCodeChanged(code : String) {
-        _state.update {
-            it.copy(
-                code = code,
-                error = null
-            )
         }
     }
 

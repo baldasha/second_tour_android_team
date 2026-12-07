@@ -6,7 +6,7 @@ enum class LoginError{
     OTHER
 }
 
-data class LoginUiState(
+data class LoginState(
     val code : String = "",
     val isRestoringSession : Boolean = true,
     val isLoading : Boolean = false,
