@@ -19,8 +19,8 @@ import ru.nto.guestmanagement.mobile.ui.refresh.RefreshGate
 import kotlin.coroutines.cancellation.CancellationException
 
 class RequestListViewModel(
-    private val container : AppContainer
-) : ViewModel(){
+    private val container: AppContainer,
+) : ViewModel() {
     private val api = RequestsApi(container.httpClient)
     private val refreshGate = RefreshGate()
 
@@ -30,22 +30,18 @@ class RequestListViewModel(
     private val effectsChannel = Channel<RequestListEffect>(Channel.BUFFERED)
     val effects = effectsChannel.receiveAsFlow()
 
-    private var activeRefreshJob : Job? = null
+    private var activeRefreshJob: Job? = null
     private var filterSelectionVersion = 0
     private var sessionExpiredHandled = false
 
-    fun onEvent(event : RequestListEvent){
-        when(event){
+    fun onEvent(event: RequestListEvent) {
+        when (event) {
             is RequestListEvent.FilterSelected -> selectFilter(event.status)
             RequestListEvent.OnAdd -> emitEffect(RequestListEffect.AddRequest)
             RequestListEvent.OnLogout -> logout()
             RequestListEvent.OnRefresh -> startRefresh()
             is RequestListEvent.OnRequest -> emitEffect(OpenDetails(event.requestId))
-            RequestListEvent.ScreenResumed -> {
-                viewModelScope.launch {
-                    loadRequests()
-                }
-            }
+            RequestListEvent.ScreenResumed -> startRefresh()
         }
     }
 
@@ -65,11 +61,7 @@ class RequestListViewModel(
 
     private suspend fun loadRequests() {
         _state.update {
-            it.copy(
-                isLoading = true,
-                hasError = false,
-                isOffline = false,
-            )
+            it.copy(isLoading = true, hasError = false, isOffline = false)
         }
 
         try {
@@ -80,16 +72,14 @@ class RequestListViewModel(
             }
 
             when (val result = api.list(code, _state.value.selectedStatus)) {
-                is ApiResult.Success -> {
-                    _state.update {
-                        it.copy(
-                            requests = result.value,
-                            isLoading = false,
-                            hasLoaded = true,
-                            hasError = false,
-                            isOffline = false,
-                        )
-                    }
+                is ApiResult.Success -> _state.update {
+                    it.copy(
+                        requests = result.value,
+                        isLoading = false,
+                        hasLoaded = true,
+                        hasError = false,
+                        isOffline = false,
+                    )
                 }
 
                 ApiResult.Unauthorized -> expireSession()
@@ -98,15 +88,13 @@ class RequestListViewModel(
                 is ApiResult.Failure,
                 is ApiResult.Conflict,
                 is ApiResult.FieldErrors,
-                ApiResult.NotFound -> {
-                    _state.update {
-                        val alreadyLoaded = it.hasLoaded
-                        it.copy(
-                            isLoading = false,
-                            hasError = !alreadyLoaded,
-                            isOffline = alreadyLoaded,
-                        )
-                    }
+                ApiResult.NotFound -> _state.update {
+                    val alreadyLoaded = it.hasLoaded
+                    it.copy(
+                        isLoading = false,
+                        hasError = !alreadyLoaded,
+                        isOffline = alreadyLoaded,
+                    )
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -123,44 +111,39 @@ class RequestListViewModel(
         }
     }
 
-    private fun startRefresh(){
-        val job = refreshGate.launch(viewModelScope){
-            loadRequests()
-        } ?: return
-
+    private fun startRefresh() {
+        val job = refreshGate.launch(viewModelScope) { loadRequests() } ?: return
         activeRefreshJob = job
         job.invokeOnCompletion {
-            if(activeRefreshJob === job){
-                activeRefreshJob = null
-            }
+            if (activeRefreshJob === job) activeRefreshJob = null
         }
     }
 
-    private fun selectFilter(status : RequestStatus?){
-        if (_state.value.selectedStatus == status){
-            return
-        }
+    private fun selectFilter(status: RequestStatus?) {
+        if (_state.value.selectedStatus == status) return
+
         _state.update {
             it.copy(
                 selectedStatus = status,
+                hasLoaded = false,
                 hasError = false,
-                isOffline = false
+                isOffline = false,
             )
         }
 
-        val version = filterSelectionVersion++
+        val version = ++filterSelectionVersion
         val previousJob = activeRefreshJob
         refreshGate.cancel()
 
         viewModelScope.launch {
             previousJob?.cancelAndJoin()
-            if(version == filterSelectionVersion){
+            if (version == filterSelectionVersion) {
                 startRefresh()
             }
         }
     }
 
-    private fun logout(){
+    private fun logout() {
         sessionExpiredHandled = true
         val previousJob = activeRefreshJob
         refreshGate.cancel()
@@ -170,9 +153,9 @@ class RequestListViewModel(
                 previousJob?.cancelAndJoin()
                 container.session.clear()
                 emitEffect(RequestListEffect.Logout)
-            }catch (cancelled : CancellationException){
+            } catch (cancelled: CancellationException) {
                 throw cancelled
-            }catch (e : Exception){
+            } catch (_: Exception) {
                 emitEffect(RequestListEffect.Logout)
             }
         }

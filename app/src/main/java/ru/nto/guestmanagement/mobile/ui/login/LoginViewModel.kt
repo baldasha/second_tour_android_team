@@ -14,8 +14,8 @@ import ru.nto.guestmanagement.mobile.di.AppContainer
 private val CODE_PATTERN = Regex("[A-Za-z0-9]{4}")
 
 class LoginViewModel(
-    private val container : AppContainer,
-    private val sessionExpired : Boolean
+    private val container: AppContainer,
+    private val sessionExpired: Boolean,
 ) : ViewModel() {
     private val api = RequestsApi(container.httpClient)
 
@@ -25,107 +25,60 @@ class LoginViewModel(
     init {
         viewModelScope.launch {
             try {
-                if (sessionExpired) {
-                    container.session.clear()
-                }
+                if (sessionExpired) container.session.clear()
                 val savedCode = if (sessionExpired) null else container.session.current()
                 _state.update {
                     it.copy(
                         isRestoringSession = false,
-                        authenticated = savedCode != null
+                        authenticated = savedCode != null,
                     )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _state.update {
-                    it.copy(
-                        isRestoringSession = false,
-                        error = LoginError.OTHER
-                    )
+                    it.copy(isRestoringSession = false, error = LoginError.OTHER)
                 }
             }
         }
     }
 
-    fun onEvent(event : LoginEvent){
-        when(event){
-            is LoginEvent.OnCodeChanged -> {
-                _state.update {
-                    it.copy(
-                        code = event.code,
-                        error = null
-                    )
-                }
+    fun onEvent(event: LoginEvent) {
+        when (event) {
+            is LoginEvent.OnCodeChanged -> _state.update {
+                it.copy(code = event.code, error = null)
             }
             LoginEvent.Submit -> submit()
         }
     }
 
     private fun submit() {
-        val code = _state.value.code
-        if (_state.value.isLoading || _state.value.isRestoringSession || !CODE_PATTERN.matches(code)) {
-            return
-        }
+        val current = _state.value
+        if (current.isLoading || current.isRestoringSession || current.authenticated) return
+        val code = current.code
+        if (!CODE_PATTERN.matches(code)) return
+
         viewModelScope.launch {
-            val result = api.auth(code)
-            _state.update {
-                it.copy(
-                    isLoading = true,
-                    error = null
-                )
-            }
+            // ← ключевое: флаг ДО запроса
+            _state.update { it.copy(isLoading = true, error = null) }
             try {
-                when (result) {
+                when (val result = api.auth(code)) {
                     is ApiResult.Success -> {
                         container.session.save(code)
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                authenticated = true
-                            )
-                        }
+                        _state.update { it.copy(isLoading = false, authenticated = true) }
                     }
-
-                    ApiResult.Unauthorized -> {
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                error = LoginError.UNKNOWN_CODE
-                            )
-                        }
+                    ApiResult.Unauthorized -> _state.update {
+                        it.copy(isLoading = false, error = LoginError.UNKNOWN_CODE)
                     }
-
-                    ApiResult.Network -> {
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                error = LoginError.NETWORK
-                            )
-                        }
+                    ApiResult.Network -> _state.update {
+                        it.copy(isLoading = false, error = LoginError.NETWORK)
                     }
-
-                    is ApiResult.Failure,
-                    is ApiResult.Conflict,
-                    is ApiResult.FieldErrors,
-                    ApiResult.NotFound -> {
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                error = LoginError.OTHER
-                            )
-                        }
+                    else -> _state.update {
+                        it.copy(isLoading = false, error = LoginError.OTHER)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        error = LoginError.OTHER
-                    )
-                }
             }
         }
     }

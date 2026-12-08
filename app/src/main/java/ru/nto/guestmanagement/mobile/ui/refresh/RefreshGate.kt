@@ -21,18 +21,19 @@ import kotlinx.coroutines.launch
  * Реализовать. Сигнатуры фиксированы: ими пользуются ViewModel списка и деталей.
  */
 class RefreshGate {
-    private var lock = Any()
-    private var currentJob : Job? = null
-    fun launch(scope: CoroutineScope, block: suspend () -> Unit): Job? {
-        synchronized(lock){
-            if(currentJob?.isCompleted == false) return null
+    private val lock = Any()
+    private var currentJob: Job? = null
 
-            val launchedJob = scope.launch(start = CoroutineStart.LAZY){
+    fun launch(scope: CoroutineScope, block: suspend () -> Unit): Job? {
+        synchronized(lock) {
+            if (currentJob?.isCompleted == false) return null
+
+            val launchedJob = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     block()
-                }finally {
-                    synchronized(lock){
-                        if(currentJob === coroutineContext[Job]){
+                } finally {
+                    synchronized(lock) {
+                        if (currentJob === coroutineContext[Job]) {
                             currentJob = null
                         }
                     }
@@ -45,7 +46,9 @@ class RefreshGate {
     }
 
     fun cancel() {
-        val jobToChannel = synchronized(lock){currentJob}
-        jobToChannel?.cancel()
+        synchronized(lock) {
+            currentJob?.cancel()
+            currentJob = null
+        }
     }
 }
