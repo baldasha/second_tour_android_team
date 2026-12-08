@@ -35,7 +35,7 @@ class LoginViewModel(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 _state.update {
                     it.copy(isRestoringSession = false, error = LoginError.OTHER)
                 }
@@ -59,7 +59,6 @@ class LoginViewModel(
         if (!CODE_PATTERN.matches(code)) return
 
         viewModelScope.launch {
-            // ← ключевое: флаг ДО запроса
             _state.update { it.copy(isLoading = true, error = null) }
             try {
                 when (val result = api.auth(code)) {
