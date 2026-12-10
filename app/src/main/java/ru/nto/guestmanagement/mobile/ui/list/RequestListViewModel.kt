@@ -30,8 +30,7 @@ class RequestListViewModel(
     private val effectsChannel = Channel<RequestListEffect>(Channel.BUFFERED)
     val effects = effectsChannel.receiveAsFlow()
 
-    private var activeRefreshJob: Job? = null
-    private var filterSelectionVersion = 0
+    private var loadVersion = 0
     private var sessionExpiredHandled = false
 
     fun onEvent(event: RequestListEvent) {
@@ -59,19 +58,24 @@ class RequestListViewModel(
         }
     }
 
-    private suspend fun loadRequests() {
+    private suspend fun loadRequests(version: Int) {
         _state.update {
-            it.copy(isLoading = true, hasError = false, isOffline = false)
+            it.copy(isLoading = true, hasError = false)
         }
 
         try {
             val code = container.session.current()
             if (code.isNullOrEmpty()) {
-                expireSession()
+                if (version == loadVersion) expireSession()
                 return
             }
 
-            when (val result = api.list(code, _state.value.selectedStatus)) {
+            val selectedStatus = _state.value.selectedStatus
+            val result = api.list(code, selectedStatus)
+
+            if (version != loadVersion) return
+
+            when (result) {
                 is ApiResult.Success -> _state.update {
                     it.copy(
                         requests = result.value,
@@ -100,6 +104,7 @@ class RequestListViewModel(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            if (version != loadVersion) return
             _state.update {
                 val alreadyLoaded = it.hasLoaded
                 it.copy(
@@ -112,10 +117,10 @@ class RequestListViewModel(
     }
 
     private fun startRefresh() {
-        val job = refreshGate.launch(viewModelScope) { loadRequests() } ?: return
-        activeRefreshJob = job
-        job.invokeOnCompletion {
-            if (activeRefreshJob === job) activeRefreshJob = null
+        val newVersion = loadVersion + 1
+        refreshGate.launch(viewModelScope) {
+            loadVersion = newVersion
+            loadRequests(newVersion)
         }
     }
 
@@ -126,30 +131,20 @@ class RequestListViewModel(
             it.copy(
                 selectedStatus = status,
                 hasError = false,
-                isOffline = false,
             )
         }
 
-        val version = ++filterSelectionVersion
-        val previousJob = activeRefreshJob
         refreshGate.cancel()
-
-        viewModelScope.launch {
-            previousJob?.cancelAndJoin()
-            if (version == filterSelectionVersion) {
-                startRefresh()
-            }
-        }
+        startRefresh()
     }
 
     private fun logout() {
         sessionExpiredHandled = true
-        val previousJob = activeRefreshJob
+        loadVersion++
         refreshGate.cancel()
 
         viewModelScope.launch {
             try {
-                previousJob?.cancelAndJoin()
                 container.session.clear()
                 emitEffect(RequestListEffect.Logout)
             } catch (cancelled: CancellationException) {
