@@ -78,7 +78,6 @@ fun RequestListScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp)
     ) {
         Row(
             modifier = Modifier

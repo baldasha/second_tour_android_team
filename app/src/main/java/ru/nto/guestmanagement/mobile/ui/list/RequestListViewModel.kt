@@ -59,9 +59,7 @@ class RequestListViewModel(
     }
 
     private suspend fun loadRequests(version: Int) {
-        _state.update {
-            it.copy(isLoading = true, hasError = false)
-        }
+        _state.update { it.copy(isLoading = true, hasError = false) }
 
         try {
             val code = container.session.current()
@@ -70,8 +68,7 @@ class RequestListViewModel(
                 return
             }
 
-            val selectedStatus = _state.value.selectedStatus
-            val result = api.list(code, selectedStatus)
+            val result = api.list(code, _state.value.selectedStatus)
 
             if (version != loadVersion) return
 
@@ -85,14 +82,8 @@ class RequestListViewModel(
                         isOffline = false,
                     )
                 }
-
                 ApiResult.Unauthorized -> expireSession()
-
-                ApiResult.Network,
-                is ApiResult.Failure,
-                is ApiResult.Conflict,
-                is ApiResult.FieldErrors,
-                ApiResult.NotFound -> _state.update {
+                else -> _state.update {
                     val alreadyLoaded = it.hasLoaded
                     it.copy(
                         isLoading = false,
@@ -127,14 +118,10 @@ class RequestListViewModel(
     private fun selectFilter(status: RequestStatus?) {
         if (_state.value.selectedStatus == status) return
 
-        _state.update {
-            it.copy(
-                selectedStatus = status,
-                hasError = false,
-            )
-        }
+        _state.update { it.copy(selectedStatus = status, hasError = false) }
 
         refreshGate.cancel()
+
         startRefresh()
     }
 
