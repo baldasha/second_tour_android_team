@@ -125,7 +125,6 @@ class RequestListViewModel(
         _state.update {
             it.copy(
                 selectedStatus = status,
-                hasLoaded = false,
                 hasError = false,
                 isOffline = false,
             )
