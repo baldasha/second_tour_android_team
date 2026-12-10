@@ -37,8 +37,17 @@ fun RequestListCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag(TestIds.requestsPos(index))
-            .semantics(mergeDescendants = false) { }
-            .clickable { onClick() }
+            .semantics(mergeDescendants = false) {
+                this.onClick(label = "Открыть заявку") {
+                    onClick()
+                    true
+                }
+            }
+            .pointerInput(request.id) {
+                detectTapGestures(
+                    onTap = { onClick() }
+                )
+            }
                 ) {
         Column(
             modifier = Modifier.padding(
